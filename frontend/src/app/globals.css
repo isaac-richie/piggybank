@@ -4,36 +4,36 @@
 
 @layer base {
   :root {
-    --background: 48 20% 97%;
-    --foreground: 222 22% 9%;
+    --background: 0 0% 100%;
+    --foreground: 164 34% 10%;
     --card: 0 0% 100%;
-    --card-foreground: 222 22% 9%;
+    --card-foreground: 164 34% 10%;
     --popover: 0 0% 100%;
-    --popover-foreground: 222 22% 9%;
-    --primary: 222 22% 11%;
+    --popover-foreground: 164 34% 10%;
+    --primary: 164 62% 15%;
     --primary-foreground: 0 0% 100%;
-    --secondary: 48 14% 93%;
-    --secondary-foreground: 222 22% 11%;
-    --muted: 48 14% 94%;
-    --muted-foreground: 222 8% 43%;
-    --accent: 48 14% 92%;
-    --accent-foreground: 222 22% 11%;
-    --brand: 82 85% 52%;
-    --brand-foreground: 222 22% 9%;
-    --brand-soft: 82 80% 92%;
-    --ink: 222 24% 9%;
-    --ink-soft: 222 18% 16%;
-    --success: 152 62% 34%;
-    --success-soft: 150 55% 94%;
-    --warning: 34 92% 42%;
-    --warning-soft: 42 95% 93%;
-    --destructive: 2 72% 50%;
+    --secondary: 150 18% 95%;
+    --secondary-foreground: 164 34% 10%;
+    --muted: 150 18% 95%;
+    --muted-foreground: 164 9% 38%;
+    --accent: 150 18% 92%;
+    --accent-foreground: 164 34% 10%;
+    --brand: 164 62% 22%;
+    --brand-foreground: 0 0% 100%;
+    --brand-soft: 150 32% 93%;
+    --ink: 164 62% 15%;
+    --ink-soft: 164 50% 21%;
+    --success: 160 62% 26%;
+    --success-soft: 150 32% 93%;
+    --warning: 32 90% 38%;
+    --warning-soft: 42 90% 94%;
+    --destructive: 4 70% 45%;
     --destructive-foreground: 0 0% 100%;
-    --destructive-soft: 4 85% 96%;
-    --border: 40 10% 88%;
-    --input: 40 10% 85%;
-    --ring: 222 22% 11%;
-    --radius: 0.875rem;
+    --destructive-soft: 4 75% 96%;
+    --border: 156 12% 87%;
+    --input: 156 10% 72%;
+    --ring: 164 62% 22%;
+    --radius: 0.625rem;
   }
 
   * {
@@ -51,7 +51,6 @@
 
   body {
     @apply bg-background text-foreground antialiased;
-    font-feature-settings: 'ss01', 'cv11';
   }
 
   /* Hide number spinners: amounts are typed, not stepped */
@@ -76,13 +75,6 @@
 
   .pb-safe {
     padding-bottom: env(safe-area-inset-bottom);
-  }
-
-  .bg-grid {
-    background-image:
-      linear-gradient(hsl(var(--foreground) / 0.05) 1px, transparent 1px),
-      linear-gradient(90deg, hsl(var(--foreground) / 0.05) 1px, transparent 1px);
-    background-size: 40px 40px;
   }
 }
 

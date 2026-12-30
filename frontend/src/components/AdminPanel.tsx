@@ -76,10 +76,9 @@ export function AdminPanel() {
   }
 
   return (
-    <div className="container space-y-6 pb-16 pt-6 sm:pt-8">
+    <div className="container space-y-10 pb-16 pt-6 sm:pt-10">
       <div className="flex flex-col gap-1 sm:flex-row sm:items-end sm:justify-between">
         <div>
-          <p className="text-xs font-semibold uppercase tracking-widest text-muted-foreground">Admin</p>
           <h1 className="font-display text-3xl font-bold">Vault control</h1>
         </div>
         <p className="text-sm text-muted-foreground">
@@ -97,12 +96,12 @@ export function AdminPanel() {
       ) : (
         <>
           <Health actions={actions} disabled={wrongNetwork} />
-          <div className="grid grid-cols-1 gap-6 lg:grid-cols-2">
-            <div className="min-w-0 space-y-6">
+          <div className="grid grid-cols-1 gap-10 lg:grid-cols-2 lg:gap-16">
+            <div className="min-w-0 space-y-10">
               <Settle actions={actions} disabled={wrongNetwork} />
               <Ownership actions={actions} disabled={wrongNetwork} />
             </div>
-            <div className="min-w-0 space-y-6">
+            <div className="min-w-0 space-y-10">
               <Rescue actions={actions} disabled={wrongNetwork} />
               <Whitelist actions={actions} disabled={wrongNetwork} />
             </div>
@@ -116,8 +115,8 @@ export function AdminPanel() {
 function Gate({ title, body, loading }: { title: string; body: string; loading?: boolean }) {
   return (
     <div className="container py-20">
-      <div className="mx-auto flex max-w-md flex-col items-center rounded-3xl border border-border bg-card p-10 text-center shadow-card">
-        <div className="flex h-12 w-12 items-center justify-center rounded-2xl bg-secondary">
+      <div className="mx-auto flex max-w-md flex-col items-center p-6 text-center">
+        <div className="flex h-12 w-12 items-center justify-center rounded-lg bg-secondary">
           {loading ? <Loader2 className="h-5 w-5 animate-spin" /> : <ShieldCheck className="h-5 w-5" />}
         </div>
         <h1 className="mt-4 font-display text-xl font-bold">{title}</h1>
@@ -129,8 +128,8 @@ function Gate({ title, body, loading }: { title: string; body: string; loading?:
 
 function Section({ title, description, children }: { title: string; description?: string; children: React.ReactNode }) {
   return (
-    <section className="rounded-3xl border border-border bg-card p-5 shadow-card sm:p-6">
-      <h2 className="font-display text-lg font-bold">{title}</h2>
+    <section className="border-t-2 border-foreground pt-4">
+      <h2 className="font-display text-xl font-bold">{title}</h2>
       {description && <p className="mt-0.5 text-sm text-muted-foreground">{description}</p>}
       <div className="mt-4">{children}</div>
     </section>
@@ -140,7 +139,7 @@ function Section({ title, description, children }: { title: string; description?
 function ErrorNote({ error }: { error: string | null }) {
   if (!error) return null;
   return (
-    <div role="alert" className="mt-3 flex items-start gap-2.5 rounded-2xl bg-destructive-soft p-3.5 text-sm text-destructive">
+    <div role="alert" className="mt-3 flex items-start gap-2.5 rounded-lg bg-destructive-soft p-3.5 text-sm text-destructive">
       <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" />
       <p>{error}</p>
     </div>
@@ -166,7 +165,7 @@ function ActionButton({
       onClick={onClick}
       disabled={disabled || busy}
       className={cn(
-        'inline-flex h-11 items-center justify-center gap-2 rounded-xl px-4 text-sm font-semibold transition disabled:cursor-not-allowed disabled:opacity-40',
+        'inline-flex h-11 shrink-0 items-center justify-center gap-2 rounded-lg px-4 text-sm font-semibold transition disabled:cursor-not-allowed disabled:opacity-40',
         variant === 'primary' && 'bg-primary text-primary-foreground hover:bg-primary/90',
         variant === 'danger' && 'bg-destructive text-destructive-foreground hover:bg-destructive/90',
         variant === 'outline' && 'border border-border hover:border-foreground/40'
@@ -186,7 +185,7 @@ function TextField(props: React.InputHTMLAttributes<HTMLInputElement> & { invali
       spellCheck={false}
       {...rest}
       className={cn(
-        'h-11 w-full min-w-0 rounded-xl border bg-background px-3 text-sm outline-none focus:border-foreground',
+        'h-11 w-full min-w-0 rounded-lg border bg-background px-3 text-base outline-none focus:border-foreground sm:text-sm',
         invalid ? 'border-destructive' : 'border-input',
         className
       )}
@@ -201,18 +200,17 @@ function Health({ actions, disabled }: { actions: Actions; disabled: boolean }) 
   const { exec, error } = useAdminRunner(actions);
 
   return (
-    <Section title="Reserves vs balances" description="What users are owed against what the vault holds. Only surplus can be rescued.">
-      <div className="grid grid-cols-1 gap-3 md:grid-cols-3">
+    <Section title="Reserves vs balances" description="What users are owed against what the vault holds.">
+      <div className="grid grid-cols-1 divide-y divide-border md:grid-cols-3 md:divide-x md:divide-y-0">
         {ASSET_LIST.map((asset) => {
           const reserved = health.reserved[asset.symbol];
           const held = health.held[asset.symbol];
           const short = held < reserved;
           const fmt = (v: bigint) => formatAmount(v, asset.decimals, asset.displayDecimals);
-          const coverage = reserved === 0n ? 100 : Math.min(100, Number((held * 10_000n) / reserved) / 100);
           return (
             <div
               key={asset.symbol}
-              className={cn('rounded-2xl border p-4', short ? 'border-destructive/40 bg-destructive-soft' : 'border-border bg-background')}
+              className={cn('py-4 md:px-6 md:py-1 md:first:pl-0 md:last:pr-0', short && 'bg-destructive-soft px-3')}
             >
               <div className="flex items-center justify-between">
                 <div className="flex items-center gap-2">
@@ -238,21 +236,18 @@ function Health({ actions, disabled }: { actions: Actions; disabled: boolean }) 
                   strong
                 />
               </dl>
-              <div className="mt-3 h-1.5 overflow-hidden rounded-full bg-secondary">
-                <div className={cn('h-full rounded-full', short ? 'bg-destructive' : 'bg-success')} style={{ width: `${coverage}%` }} />
-              </div>
             </div>
           );
         })}
       </div>
 
-      <div className="mt-5 flex flex-col gap-3 rounded-2xl bg-secondary p-4 sm:flex-row sm:items-center sm:justify-between">
+      <div className="mt-5 flex flex-col gap-4 border-t border-border pt-5 sm:flex-row sm:items-center sm:justify-between">
         <div className="flex items-start gap-3">
           {health.paused ? <PauseCircle className="mt-0.5 h-5 w-5 text-warning" /> : <PlayCircle className="mt-0.5 h-5 w-5 text-success" />}
           <div>
             <p className="font-semibold">{health.paused ? 'Vault is paused' : 'Vault is live'}</p>
             <p className="text-sm text-muted-foreground">
-              Pausing stops deposits, top-ups, withdrawals and forwards. Admin settlements still work.
+              Pausing stops new deposits and top-ups. Users can always withdraw once a lock ends.
             </p>
           </div>
         </div>
@@ -270,7 +265,7 @@ function Health({ actions, disabled }: { actions: Actions; disabled: boolean }) 
             busy={actions.pending?.key === 'pause'}
             disabled={disabled || actions.isBusy}
             onClick={() =>
-              exec('pause', 'pause', [], 'Vault paused', 'Pause the vault? Users will not be able to deposit or withdraw until you unpause.')
+              exec('pause', 'pause', [], 'Vault paused', 'Pause the vault? Users will not be able to deposit or top up until you unpause. Withdrawals stay open.')
             }
           >
             Pause vault
@@ -374,7 +369,7 @@ function Settle({ actions, disabled }: { actions: Actions; disabled: boolean }) 
                     <li key={lock.id}>
                       <label
                         className={cn(
-                          'flex cursor-pointer items-center gap-3 rounded-xl border p-3 transition',
+                          'flex cursor-pointer items-center gap-3 rounded-lg border p-3 transition',
                           selected.includes(lock.id) ? 'border-foreground bg-foreground/[0.03]' : 'border-border'
                         )}
                       >
@@ -382,7 +377,7 @@ function Settle({ actions, disabled }: { actions: Actions; disabled: boolean }) 
                           type="checkbox"
                           checked={selected.includes(lock.id)}
                           onChange={() => toggle(lock.id)}
-                          className="h-4 w-4 accent-[hsl(var(--ink))]"
+                          className="h-5 w-5 accent-[hsl(var(--ink))]"
                         />
                         <AssetIcon asset={asset} className="h-7 w-7 text-xs" />
                         <span className="min-w-0 flex-1">
@@ -473,8 +468,8 @@ function Rescue({ actions, disabled }: { actions: Actions; disabled: boolean }) 
   };
 
   return (
-    <Section title="Rescue surplus" description="Recover funds above what users are owed, such as tokens sent to the vault by mistake.">
-      <div className="grid grid-cols-4 gap-1.5 rounded-xl bg-secondary p-1">
+    <Section title="Rescue surplus" description="Recover funds above what users are owed.">
+      <div className="grid grid-cols-4 gap-1.5 rounded-lg bg-secondary p-1">
         {(['USDC', 'ETH', 'WBTC', 'OTHER'] as RescueTarget[]).map((t) => (
           <button
             key={t}
@@ -484,7 +479,7 @@ function Rescue({ actions, disabled }: { actions: Actions; disabled: boolean }) 
               setAmount('');
             }}
             className={cn(
-              'rounded-lg py-1.5 text-xs font-semibold transition sm:text-sm',
+              'h-10 rounded-md text-xs font-semibold transition sm:text-sm',
               target === t ? 'bg-card shadow-sm' : 'text-muted-foreground hover:text-foreground'
             )}
           >
@@ -584,7 +579,7 @@ function Whitelist({ actions, disabled }: { actions: Actions; disabled: boolean 
       title="Allowlist"
       description={health.whitelistEnabled ? 'Only listed addresses can deposit or top up.' : 'Off: anyone can deposit. Withdrawals are never restricted.'}
     >
-      <div className="flex items-center justify-between rounded-2xl bg-secondary p-3.5">
+      <div className="flex items-center justify-between">
         <span className="text-sm font-semibold">{health.whitelistEnabled ? 'Allowlist enforced' : 'Allowlist off'}</span>
         <ActionButton
           variant={health.whitelistEnabled ? 'outline' : 'primary'}
@@ -651,7 +646,7 @@ function Whitelist({ actions, disabled }: { actions: Actions; disabled: boolean 
           rows={3}
           spellCheck={false}
           placeholder={'0x…\n0x…'}
-          className="mt-1.5 w-full rounded-xl border border-input bg-background p-3 font-mono text-xs outline-none focus:border-foreground"
+          className="mt-1.5 w-full rounded-lg border border-input bg-background p-3 font-mono text-base outline-none sm:text-xs focus:border-foreground"
         />
         <div className="mt-2 flex items-center justify-between gap-3">
           <span className="text-xs text-muted-foreground">
@@ -683,7 +678,7 @@ function Ownership({ actions, disabled }: { actions: Actions; disabled: boolean 
   return (
     <Section
       title="Transfer ownership"
-      description="Two-step: the new owner must open this page and accept before anything changes. Use a multisig if you can."
+      description="The new owner must accept here before anything changes."
     >
       <TextField placeholder="New owner 0x…" value={next} onChange={(e) => setNext(e.target.value.trim())} invalid={!!next && !valid} className="font-mono" />
       <div className="mt-3">
@@ -704,9 +699,6 @@ function Ownership({ actions, disabled }: { actions: Actions; disabled: boolean 
           Propose new owner
         </ActionButton>
       </div>
-      <p className="mt-3 text-xs text-muted-foreground">
-        Renouncing ownership is intentionally not offered here: it would permanently remove pause, settlement and rescue.
-      </p>
       <ErrorNote error={error} />
     </Section>
   );

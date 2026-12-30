@@ -73,6 +73,32 @@
   },
   {
     "type": "function",
+    "name": "MAX_LOCK_DURATION",
+    "inputs": [],
+    "outputs": [
+      {
+        "name": "",
+        "type": "uint256",
+        "internalType": "uint256"
+      }
+    ],
+    "stateMutability": "view"
+  },
+  {
+    "type": "function",
+    "name": "MIN_LOCK_DURATION",
+    "inputs": [],
+    "outputs": [
+      {
+        "name": "",
+        "type": "uint256",
+        "internalType": "uint256"
+      }
+    ],
+    "stateMutability": "view"
+  },
+  {
+    "type": "function",
     "name": "acceptOwnership",
     "inputs": [],
     "outputs": [],
@@ -317,7 +343,7 @@
       {
         "name": "",
         "type": "tuple",
-        "internalType": "struct TimelockPiggyBank.Deposit",
+        "internalType": "struct FlexiblePiggyBank.Deposit",
         "components": [
           {
             "name": "amount",
@@ -342,7 +368,7 @@
           {
             "name": "assetType",
             "type": "uint8",
-            "internalType": "enum TimelockPiggyBank.AssetType"
+            "internalType": "enum FlexiblePiggyBank.AssetType"
           }
         ]
       }
@@ -373,7 +399,7 @@
       {
         "name": "page",
         "type": "tuple[]",
-        "internalType": "struct TimelockPiggyBank.Deposit[]",
+        "internalType": "struct FlexiblePiggyBank.Deposit[]",
         "components": [
           {
             "name": "amount",
@@ -398,7 +424,7 @@
           {
             "name": "assetType",
             "type": "uint8",
-            "internalType": "enum TimelockPiggyBank.AssetType"
+            "internalType": "enum FlexiblePiggyBank.AssetType"
           }
         ]
       }
@@ -856,7 +882,7 @@
       {
         "name": "assetType",
         "type": "uint8",
-        "internalType": "enum TimelockPiggyBank.AssetType"
+        "internalType": "enum FlexiblePiggyBank.AssetType"
       }
     ],
     "stateMutability": "view"
@@ -988,7 +1014,7 @@
         "name": "assetType",
         "type": "uint8",
         "indexed": false,
-        "internalType": "enum TimelockPiggyBank.AssetType"
+        "internalType": "enum FlexiblePiggyBank.AssetType"
       }
     ],
     "anonymous": false
@@ -1235,6 +1261,11 @@
   {
     "type": "error",
     "name": "InvalidLockDuration",
+    "inputs": []
+  },
+  {
+    "type": "error",
+    "name": "InvalidRecipient",
     "inputs": []
   },
   {

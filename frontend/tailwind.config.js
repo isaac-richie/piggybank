@@ -78,8 +78,7 @@ module.exports = {
         ring: 'hsl(var(--ring))',
       },
       boxShadow: {
-        card: '0 1px 2px hsl(220 20% 10% / 0.04), 0 8px 24px -12px hsl(220 20% 10% / 0.12)',
-        lift: '0 2px 4px hsl(220 20% 10% / 0.06), 0 24px 48px -24px hsl(220 20% 10% / 0.28)',
+        sheet: '0 -8px 40px hsl(164 40% 8% / 0.18)',
       },
       keyframes: {
         'fade-up': {

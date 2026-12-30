@@ -9,6 +9,7 @@ const CONTRACT_ERRORS: Record<string, string> = {
   InsufficientBalance: 'The vault could not send these funds. Your lock is still recorded — please contact support.',
   ZeroAmount: 'Enter an amount greater than zero.',
   ZeroAddress: 'Enter a valid destination address.',
+  InvalidRecipient: 'Funds can’t be sent to the vault or a token contract. Use a wallet address.',
   InvalidDepositId: 'This action does not match the lock’s asset.',
   NotWhitelisted: 'Your address is not on the allowlist yet. Please contact support.',
   EnforcedPause: 'The vault is paused right now. Please try again later.',
