@@ -3,6 +3,7 @@
 import Link from 'next/link';
 import { PiggyBank } from 'lucide-react';
 import { useOwnership } from '@/hooks/useContract';
+import { ADMIN_ENABLED } from '@/lib/contracts';
 import { cn } from '@/lib/utils';
 import { WalletButton } from '@/components/WalletButton';
 
@@ -21,7 +22,7 @@ const linkClass =
 
 export function Header() {
   const { isOwner, isPendingOwner } = useOwnership();
-  const canAdmin = isOwner || isPendingOwner;
+  const canAdmin = ADMIN_ENABLED && (isOwner || isPendingOwner);
 
   return (
     <header className="sticky top-0 z-40 bg-ink text-white">

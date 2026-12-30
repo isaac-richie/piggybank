@@ -32,6 +32,10 @@ export const NETWORK_NAME: NetworkName =
 
 const network = NETWORKS[NETWORK_NAME];
 
+// Off unless NEXT_PUBLIC_ADMIN_ENABLED=true at build time. This only hides the page:
+// the contract itself is what limits admin actions to the owner.
+export const ADMIN_ENABLED = process.env.NEXT_PUBLIC_ADMIN_ENABLED === "true";
+
 export const IS_TESTNET = NETWORK_NAME !== "base";
 export const CONTRACT_ADDRESS = process.env.NEXT_PUBLIC_CONTRACT_ADDRESS || network.contract;
 export const USDC_ADDRESS = network.usdc;
