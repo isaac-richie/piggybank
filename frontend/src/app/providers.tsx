@@ -13,7 +13,7 @@ export function Providers({ children }: { children: React.ReactNode }) {
     <WagmiProvider config={config}>
       <QueryClientProvider client={queryClient}>
         <RainbowKitProvider
-          theme={lightTheme({ accentColor: '#151a24', accentColorForeground: '#ffffff', borderRadius: 'large', fontStack: 'system' })}
+          theme={lightTheme({ accentColor: '#0f3e31', accentColorForeground: '#ffffff', borderRadius: 'medium', fontStack: 'system' })}
         >
           {children}
         </RainbowKitProvider>

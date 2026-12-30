@@ -136,3 +136,7 @@ export const tryParseAmount = (amount: string, decimals: number): bigint | null 
 
 export const formatShortDate = (unixSeconds: number) =>
   new Date(unixSeconds * 1000).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' });
+
+export const toUsd = (value: bigint, decimals: number, price: number) => Number(formatUnits(value, decimals)) * price;
+
+export const formatUsd = (value: number) => value.toLocaleString('en-US', { style: 'currency', currency: 'USD' });

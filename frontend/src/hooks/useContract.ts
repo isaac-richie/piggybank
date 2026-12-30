@@ -8,9 +8,10 @@ import {
   useReadContracts,
   useWriteContract,
 } from 'wagmi';
-import { erc20Abi, type Abi, type Address, type Hash } from 'viem';
-import { CONTRACT_ADDRESS, NETWORK_CONFIG, TIMELOCK_PIGGY_BANK_ABI, USDC_ADDRESS, WBTC_ADDRESS } from '@/lib/contracts';
+import { erc20Abi, parseAbi, type Abi, type Address, type Hash } from 'viem';
+import { CONTRACT_ADDRESS, IS_TESTNET, NETWORK_CONFIG, TIMELOCK_PIGGY_BANK_ABI, USDC_ADDRESS, WBTC_ADDRESS } from '@/lib/contracts';
 import { type AssetSymbol } from '@/lib/assets';
+import type { LockLimits } from '@/lib/lock-duration';
 
 const vault = {
   address: CONTRACT_ADDRESS as Address,
@@ -143,6 +144,56 @@ export const useVaultStatus = () => {
   });
   return { isPaused: isPaused as boolean };
 };
+
+// Bounds for custom locks. Null on vaults that only accept the fixed plans, where these
+// getters don't exist, so the same app works against either contract.
+export const useLockLimits = (): LockLimits | null => {
+  const { data } = useReadContracts({
+    contracts: [
+      { ...vault, functionName: 'MIN_LOCK_DURATION' },
+      { ...vault, functionName: 'MAX_LOCK_DURATION' },
+    ],
+    query: { staleTime: Infinity },
+  });
+  const [min, max] = data ?? [];
+  if (min?.status !== 'success' || max?.status !== 'success') return null;
+  return { min: Number(min.result), max: Number(max.result) };
+};
+
+// Chainlink USD feeds on Base. Prices are for display only and never affect a transaction.
+const FEEDS = {
+  ETH: '0x71041dddad3595F9CEd3DcCFBe3D1F4b0a16Bb70',
+  WBTC: '0x64c911996D3c6aC71f9b455B1E8E7266BcbD848F',
+} as const;
+const FEED_ABI = parseAbi(['function latestRoundData() view returns (uint80, int256, uint256, uint256, uint80)']);
+const MAX_PRICE_AGE = 24 * 3600;
+
+/** USD per whole token, or null when there's no fresh price (always the case on testnet). */
+export const useUsdPrices = (): Record<AssetSymbol, number> | null => {
+  const { data } = useReadContracts({
+    contracts: (['ETH', 'WBTC'] as const).map((a) => ({
+      address: FEEDS[a],
+      abi: FEED_ABI,
+      functionName: 'latestRoundData' as const,
+      chainId: NETWORK_CONFIG.chainId,
+    })),
+    query: { enabled: !IS_TESTNET, refetchInterval: 60_000 },
+  });
+  const read = (i: number) => {
+    const r = data?.[i];
+    if (r?.status !== 'success') return null;
+    const [, answer, , updatedAt] = r.result;
+    if (answer <= 0n || Date.now() / 1000 - Number(updatedAt) > MAX_PRICE_AGE) return null;
+    return Number(answer) / 1e8;
+  };
+  const eth = read(0);
+  const wbtc = read(1);
+  return eth && wbtc ? { USDC: 1, ETH: eth, WBTC: wbtc } : null;
+};
+
+// Forwarding here would lose the funds: the vault and token contracts can't return them.
+export const isUnsafeRecipient = (to: string) =>
+  [vault.address, TOKEN_ADDRESS.USDC, TOKEN_ADDRESS.WBTC].some((a) => a.toLowerCase() === to.toLowerCase());
 
 // Reads every deposit in a single batched request instead of one poll per card.
 export const useLocks = (depositCount: number) => {

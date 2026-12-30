@@ -2,102 +2,109 @@
 
 import { useState } from 'react';
 import { isAddress, type Address } from 'viem';
-import { AlertCircle, ArrowDownToLine, CheckCircle2, Loader2, Lock, Plus, Send, Unlock, X } from 'lucide-react';
-import { explorerTxUrl, useIsWrongNetwork, useVaultActions, useVaultStatus, useWalletBalances, type Lock as LockData } from '@/hooks/useContract';
+import { AlertCircle, ChevronDown, Loader2, Send } from 'lucide-react';
+import { explorerTxUrl, isUnsafeRecipient, useIsWrongNetwork, useVaultActions, useVaultStatus, useWalletBalances, type Lock as LockData } from '@/hooks/useContract';
 import { useNow } from '@/hooks/useNow';
 import { assetById } from '@/lib/assets';
+import { describeLock } from '@/lib/lock-duration';
 import { cn, formatAmount, formatShortDate, sanitizeAmountInput, tryParseAmount } from '@/lib/utils';
 import { getTxErrorMessage } from '@/lib/tx-errors';
 import { toast } from '@/hooks/use-toast';
 import { AssetIcon } from '@/components/AssetIcon';
 import { Skeleton } from '@/components/ui/skeleton';
 
-type Filter = 'open' | 'ready' | 'closed';
+export type LockView = 'open' | 'closed';
 type Status = 'locked' | 'ready' | 'closed';
 
 const statusOf = (lock: LockData, now: number): Status =>
   lock.isWithdrawn ? 'closed' : now >= lock.unlockTime ? 'ready' : 'locked';
 
-export function MyDeposits({ locks, isLoading }: { locks: LockData[]; isLoading: boolean }) {
+type Props = {
+  locks: LockData[];
+  isLoading: boolean;
+  view: LockView;
+  onViewChange: (view: LockView) => void;
+  onStart: () => void;
+};
+
+export function MyDeposits({ locks, isLoading, view, onViewChange, onStart }: Props) {
   const now = useNow();
-  const [filter, setFilter] = useState<Filter>('open');
-
-  const counts = {
-    open: locks.filter((l) => !l.isWithdrawn).length,
-    ready: locks.filter((l) => statusOf(l, now) === 'ready').length,
-    closed: locks.filter((l) => l.isWithdrawn).length,
-  };
-
-  const visible = locks.filter((l) => {
-    const status = statusOf(l, now);
-    if (filter === 'open') return status !== 'closed';
-    return status === filter;
-  });
-
-  const tabs: { id: Filter; label: string }[] = [
-    { id: 'open', label: 'Open' },
-    { id: 'ready', label: 'Ready' },
-    { id: 'closed', label: 'Closed' },
-  ];
+  const by = (status: Status) => locks.filter((l) => statusOf(l, now) === status).sort((a, b) => a.unlockTime - b.unlockTime);
+  const ready = by('ready');
+  const locked = by('locked');
+  const closed = by('closed').reverse();
+  const isEmpty = view === 'open' ? ready.length + locked.length === 0 : closed.length === 0;
 
   return (
     <section>
-      <div className="mb-4 flex items-center justify-between gap-3">
-        <h2 className="font-display text-xl font-bold">Your locks</h2>
-        <div role="tablist" className="inline-flex rounded-xl bg-secondary p-1">
-          {tabs.map((tab) => (
-            <button
-              key={tab.id}
-              role="tab"
-              aria-selected={filter === tab.id}
-              onClick={() => setFilter(tab.id)}
-              className={cn(
-                'rounded-lg px-3 py-1.5 text-xs font-semibold transition sm:text-sm',
-                filter === tab.id ? 'bg-card text-foreground shadow-sm' : 'text-muted-foreground hover:text-foreground'
-              )}
-            >
-              {tab.label}
-              <span className="ml-1.5 tabular text-muted-foreground">{counts[tab.id]}</span>
-            </button>
-          ))}
-        </div>
+      {/* Phones switch views from the bottom nav. */}
+      <div role="tablist" className="mb-8 hidden gap-8 border-b border-border lg:flex">
+        {([['open', 'Your locks', ready.length + locked.length], ['closed', 'History', closed.length]] as const).map(([id, label, count]) => (
+          <button
+            key={id}
+            type="button"
+            role="tab"
+            aria-selected={view === id}
+            onClick={() => onViewChange(id)}
+            className={cn(
+              '-mb-px border-b-2 pb-3 font-display text-2xl font-bold tracking-tight transition-colors duration-200',
+              view === id ? 'border-brand' : 'border-transparent text-muted-foreground hover:text-foreground'
+            )}
+          >
+            {label} <span className="font-sans text-base font-medium text-muted-foreground">{count}</span>
+          </button>
+        ))}
       </div>
+      {view === 'closed' && <h2 className="mb-2 font-display text-2xl font-bold tracking-tight lg:hidden">History</h2>}
 
       {isLoading ? (
-        <div className="space-y-3">
-          {[0, 1].map((i) => (
-            <Skeleton key={i} className="h-44 rounded-3xl" />
+        <div className="space-y-4">
+          {[0, 1, 2].map((i) => (
+            <Skeleton key={i} className="h-14" />
           ))}
         </div>
-      ) : visible.length === 0 ? (
-        <EmptyState filter={filter} hasAny={locks.length > 0} />
+      ) : isEmpty ? (
+        <EmptyState view={view} onStart={onStart} />
+      ) : view === 'closed' ? (
+        <LockGroup locks={closed} now={now} />
       ) : (
-        <div className="space-y-3">
-          {visible.map((lock) => (
-            <LockCard key={lock.id} lock={lock} now={now} />
-          ))}
+        <div className="space-y-8">
+          {ready.length > 0 && <LockGroup title="Ready to withdraw" locks={ready} now={now} />}
+          {locked.length > 0 && <LockGroup title="Locked" locks={locked} now={now} />}
         </div>
       )}
     </section>
   );
 }
 
-function EmptyState({ filter, hasAny }: { filter: Filter; hasAny: boolean }) {
-  const copy = {
-    open: hasAny
-      ? { title: 'No open locks', body: 'Everything has been withdrawn. Start a new lock whenever you’re ready.' }
-      : { title: 'No locks yet', body: 'Create your first lock and it will show up here with a live countdown.' },
-    ready: { title: 'Nothing ready yet', body: 'Locks appear here once their unlock date passes.' },
-    closed: { title: 'No closed locks', body: 'Withdrawn and settled locks will be listed here.' },
-  }[filter];
-
+function LockGroup({ title, locks, now }: { title?: string; locks: LockData[]; now: number }) {
   return (
-    <div className="flex flex-col items-center rounded-3xl border border-dashed border-border bg-card/60 px-6 py-14 text-center">
-      <div className="flex h-12 w-12 items-center justify-center rounded-2xl bg-secondary">
-        <Lock className="h-5 w-5 text-muted-foreground" />
-      </div>
-      <p className="mt-4 font-display text-lg font-semibold">{copy.title}</p>
-      <p className="mt-1 max-w-xs text-sm text-muted-foreground">{copy.body}</p>
+    <div>
+      {title && <h3 className="text-sm font-semibold text-muted-foreground">{title}</h3>}
+      <ul className="divide-y divide-border">
+        {locks.map((lock) => (
+          <LockRow key={lock.id} lock={lock} now={now} />
+        ))}
+      </ul>
+    </div>
+  );
+}
+
+function EmptyState({ view, onStart }: { view: LockView; onStart: () => void }) {
+  if (view === 'closed') {
+    return <p className="py-6 text-muted-foreground">Locks you withdraw will be listed here.</p>;
+  }
+  return (
+    <div className="py-6">
+      <p className="font-display text-xl font-bold">Start your first lock</p>
+      <p className="mt-1 max-w-sm text-muted-foreground">Choose an amount and a date.</p>
+      <button
+        type="button"
+        onClick={onStart}
+        className="mt-5 h-12 rounded-lg bg-brand px-6 font-semibold text-brand-foreground transition-colors duration-200 hover:bg-ink lg:hidden"
+      >
+        New lock
+      </button>
     </div>
   );
 }
@@ -106,15 +113,14 @@ function formatCountdown(seconds: number) {
   const days = Math.floor(seconds / 86400);
   const hours = Math.floor((seconds % 86400) / 3600);
   const minutes = Math.max(1, Math.floor((seconds % 3600) / 60));
-  if (days > 0) return `${days}d ${hours}h left`;
-  if (hours > 0) return `${hours}h ${minutes}m left`;
-  return `${minutes}m left`;
+  if (days > 0) return `${days} ${days === 1 ? 'day' : 'days'}`;
+  if (hours > 0) return `${hours}h ${minutes}m`;
+  return `${minutes} min`;
 }
 
-function LockCard({ lock, now }: { lock: LockData; now: number }) {
+function LockRow({ lock, now }: { lock: LockData; now: number }) {
   const asset = assetById(Number(lock.assetType));
   const status = statusOf(lock, now);
-  const months = Math.round(Number(lock.lockDuration) / 86400 / 30);
   const start = Number(lock.depositTime);
   const progress = Math.min(100, Math.max(0, ((now - start) / Number(lock.lockDuration)) * 100));
 
@@ -123,16 +129,20 @@ function LockCard({ lock, now }: { lock: LockData; now: number }) {
   const wrongNetwork = useIsWrongNetwork();
   const balances = useWalletBalances();
 
+  const [expanded, setExpanded] = useState(false);
   const [panel, setPanel] = useState<'topup' | 'forward' | null>(null);
   const [topUpAmount, setTopUpAmount] = useState('');
   const [forwardTo, setForwardTo] = useState('');
   const [error, setError] = useState<string | null>(null);
 
-  const blocked = isBusy || isPaused || wrongNetwork;
+  const blocked = isBusy || wrongNetwork;
+  // A pause stops money coming in; withdrawals always stay open.
+  const topUpBlocked = blocked || isPaused;
   const parsedTopUp = tryParseAmount(topUpAmount, asset.decimals);
   const balance = balances[asset.symbol];
   const topUpTooBig = parsedTopUp !== null && balance !== undefined && parsedTopUp > balance;
-  const forwardValid = isAddress(forwardTo);
+  const forwardUnsafe = isUnsafeRecipient(forwardTo);
+  const forwardValid = isAddress(forwardTo) && !forwardUnsafe;
   const isPendingKey = (key: string) => pending?.key === `${key}-${lock.id}`;
 
   const togglePanel = (next: 'topup' | 'forward') => {
@@ -159,107 +169,99 @@ function LockCard({ lock, now }: { lock: LockData; now: number }) {
     }
   };
 
+  const showDetails = expanded || status === 'ready';
   const amountText = formatAmount(lock.amount, asset.decimals, asset.displayDecimals);
 
-  return (
-    <article
-      className={cn(
-        'rounded-3xl border bg-card p-5 shadow-card transition sm:p-6',
-        status === 'ready' ? 'border-success/40 ring-1 ring-success/20' : 'border-border',
-        status === 'closed' && 'bg-card/60'
-      )}
-    >
-      <header className="flex items-start justify-between gap-3">
-        <div className="flex min-w-0 items-center gap-3">
-          <AssetIcon asset={asset} className="h-10 w-10" />
-          <div className="min-w-0">
-            <p className={cn('truncate font-display text-2xl font-bold tabular leading-tight', status === 'closed' && 'text-muted-foreground')}>
-              {amountText} <span className="text-base font-semibold text-muted-foreground">{asset.symbol}</span>
-            </p>
-            <p className="text-xs text-muted-foreground">
-              Lock #{lock.id} · {months}-month · started {formatShortDate(start)}
-            </p>
-          </div>
-        </div>
-        <StatusPill status={status} />
-      </header>
+  const outlineButton =
+    'inline-flex h-12 flex-1 items-center justify-center gap-2 rounded-lg border border-input px-4 text-sm font-semibold transition-colors duration-200 hover:border-foreground disabled:opacity-50 sm:flex-none sm:px-6';
 
-      {status !== 'closed' && (
-        <div className="mt-5">
-          <div
-            className="h-2 overflow-hidden rounded-full bg-secondary"
-            role="progressbar"
-            aria-valuenow={Math.round(progress)}
-            aria-valuemin={0}
-            aria-valuemax={100}
-            aria-label="Lock progress"
-          >
-            <div
-              className={cn('h-full rounded-full transition-[width] duration-700', status === 'ready' ? 'bg-success' : 'bg-ink')}
-              style={{ width: `${progress}%` }}
-            />
-          </div>
-          <div className="mt-2 flex justify-between text-xs">
-            <span className="font-medium tabular">
-              {status === 'ready' ? 'Unlocked — ready to withdraw' : formatCountdown(lock.unlockTime - now)}
-            </span>
-            <span className="text-muted-foreground">
-              {status === 'ready' ? 'since' : 'unlocks'} {formatShortDate(lock.unlockTime)}
-            </span>
-          </div>
-        </div>
-      )}
-
-      {status === 'closed' && (
-        <p className="mt-3 text-xs text-muted-foreground">Closed · was due {formatShortDate(lock.unlockTime)}</p>
-      )}
-
+  const summary = (
+    <>
+      <AssetIcon asset={asset} className={cn('h-10 w-10', status === 'closed' && 'opacity-50')} />
+      <span className="min-w-0 flex-1">
+        <span className="block truncate font-display text-lg font-bold leading-tight tabular">
+          {amountText} {asset.symbol}
+        </span>
+        <span className="block text-sm text-muted-foreground">
+          {/* Closed before its date: the vault owner paid it back early. */}
+          {status === 'closed' && now < lock.unlockTime
+            ? 'Returned early'
+            : `${status === 'locked' ? 'Unlocks' : 'Unlocked'} ${formatShortDate(lock.unlockTime)}`}
+        </span>
+      </span>
       {status === 'locked' && (
-        <div className="mt-5">
-          <button
-            type="button"
-            onClick={() => togglePanel('topup')}
-            disabled={blocked && panel !== 'topup'}
-            className={cn(
-              'inline-flex h-11 w-full items-center justify-center gap-2 rounded-2xl border text-sm font-semibold transition disabled:opacity-50 sm:w-auto sm:px-5',
-              panel === 'topup' ? 'border-foreground bg-foreground/[0.03]' : 'border-border hover:border-foreground/40'
-            )}
-          >
-            {panel === 'topup' ? <X className="h-4 w-4" /> : <Plus className="h-4 w-4" />}
-            {panel === 'topup' ? 'Cancel' : 'Top up'}
-          </button>
-        </div>
+        <span className="shrink-0 text-sm font-semibold tabular">{formatCountdown(lock.unlockTime - now)}</span>
+      )}
+    </>
+  );
+
+  return (
+    <li className="py-1">
+      {status === 'locked' ? (
+        <button
+          type="button"
+          aria-expanded={expanded}
+          onClick={() => {
+            setExpanded((v) => !v);
+            setPanel(null);
+          }}
+          className="flex w-full items-center gap-3 py-4 text-left"
+        >
+          {summary}
+          <ChevronDown className={cn('h-5 w-5 shrink-0 text-muted-foreground transition-transform duration-200', expanded && 'rotate-180')} />
+        </button>
+      ) : (
+        <div className="flex items-center gap-3 py-4">{summary}</div>
       )}
 
-      {status === 'ready' && (
-        <div className="mt-5 grid grid-cols-1 gap-2 sm:grid-cols-[1fr_auto]">
-          <button
-            type="button"
-            onClick={() => runAction(() => withdraw(lock.id), 'Withdrawn to your wallet')}
-            disabled={blocked}
-            className="inline-flex h-12 items-center justify-center gap-2 rounded-2xl bg-success text-sm font-semibold text-white transition hover:bg-success/90 disabled:opacity-50"
-          >
-            {isPendingKey('withdraw') ? <Loader2 className="h-4 w-4 animate-spin" /> : <ArrowDownToLine className="h-4 w-4" />}
-            {isPendingKey('withdraw') ? 'Withdrawing…' : `Withdraw ${amountText} ${asset.symbol}`}
-          </button>
-          <button
-            type="button"
-            onClick={() => togglePanel('forward')}
-            disabled={blocked && panel !== 'forward'}
-            className={cn(
-              'inline-flex h-12 items-center justify-center gap-2 rounded-2xl border px-5 text-sm font-semibold transition disabled:opacity-50',
-              panel === 'forward' ? 'border-foreground bg-foreground/[0.03]' : 'border-border hover:border-foreground/40'
-            )}
-          >
-            {panel === 'forward' ? <X className="h-4 w-4" /> : <Send className="h-4 w-4" />}
-            {panel === 'forward' ? 'Cancel' : 'Send elsewhere'}
-          </button>
-        </div>
-      )}
+      {status !== 'closed' && showDetails && (
+        <div className="pb-5">
+          {status === 'locked' && (
+            <>
+              <div
+                className="h-1.5 overflow-hidden rounded-full bg-accent"
+                role="progressbar"
+                aria-valuenow={Math.round(progress)}
+                aria-valuemin={0}
+                aria-valuemax={100}
+                aria-label="Lock progress"
+              >
+                <div className="h-full bg-brand" style={{ width: `${progress}%` }} />
+              </div>
+              <p className="mb-4 mt-3 text-sm text-muted-foreground">
+                Locked for {describeLock(Number(lock.lockDuration))}, since {formatShortDate(start)}
+              </p>
+              <button
+                type="button"
+                onClick={() => togglePanel('topup')}
+                disabled={topUpBlocked && panel !== 'topup'}
+                className={cn(outlineButton, 'w-full sm:w-auto')}
+              >
+                {panel === 'topup' ? 'Cancel' : 'Add money'}
+              </button>
+            </>
+          )}
+
+          {status === 'ready' && (
+            <div className="flex gap-2">
+              <button
+                type="button"
+                onClick={() => runAction(() => withdraw(lock.id), 'Withdrawn to your wallet')}
+                disabled={blocked}
+                className="inline-flex h-12 flex-1 items-center justify-center gap-2 rounded-lg bg-brand px-4 text-sm font-semibold text-brand-foreground transition-colors duration-200 hover:bg-ink disabled:opacity-50 sm:flex-none sm:px-8"
+              >
+                {isPendingKey('withdraw') && <Loader2 className="h-4 w-4 animate-spin" />}
+                {isPendingKey('withdraw') ? 'Withdrawing…' : 'Withdraw'}
+              </button>
+              <button type="button" onClick={() => togglePanel('forward')} disabled={blocked && panel !== 'forward'} className={outlineButton}>
+                {panel === 'forward' ? 'Cancel' : 'Send elsewhere'}
+              </button>
+            </div>
+          )}
 
       {panel === 'topup' && status === 'locked' && (
-        <div className="mt-3 rounded-2xl bg-secondary p-3 sm:p-4">
-          <label htmlFor={`topup-${lock.id}`} className="text-xs font-semibold">
+        <div className="mt-5">
+          <label htmlFor={`topup-${lock.id}`} className="text-sm font-semibold">
             Add {asset.symbol} to this lock
             {balance !== undefined && (
               <span className="ml-1 font-normal text-muted-foreground">
@@ -268,7 +270,7 @@ function LockCard({ lock, now }: { lock: LockData; now: number }) {
             )}
           </label>
           <div className="mt-2 flex flex-col gap-2 sm:flex-row">
-            <div className={cn('flex h-12 items-center rounded-xl border bg-card px-3 sm:flex-1', topUpTooBig ? 'border-destructive' : 'border-input')}>
+            <div className={cn('flex h-12 items-center rounded-lg border bg-card px-3 sm:flex-1', topUpTooBig ? 'border-destructive' : 'border-input')}>
               <input
                 id={`topup-${lock.id}`}
                 inputMode="decimal"
@@ -282,7 +284,7 @@ function LockCard({ lock, now }: { lock: LockData; now: number }) {
             </div>
             <button
               type="button"
-              disabled={blocked || !parsedTopUp || topUpTooBig}
+              disabled={topUpBlocked || !parsedTopUp || topUpTooBig}
               onClick={() =>
                 parsedTopUp &&
                 runAction(() => topUp(asset.symbol, lock.id, parsedTopUp), `Added ${topUpAmount} ${asset.symbol}`, () => {
@@ -290,7 +292,7 @@ function LockCard({ lock, now }: { lock: LockData; now: number }) {
                   setPanel(null);
                 })
               }
-              className="inline-flex h-12 items-center justify-center gap-2 rounded-xl bg-primary px-5 text-sm font-semibold text-primary-foreground disabled:opacity-40"
+              className="inline-flex h-12 items-center justify-center gap-2 rounded-lg bg-brand px-5 text-sm font-semibold text-primary-foreground disabled:opacity-40"
             >
               {isPendingKey('topup') && <Loader2 className="h-4 w-4 animate-spin" />}
               {isPendingKey('topup')
@@ -299,16 +301,16 @@ function LockCard({ lock, now }: { lock: LockData; now: number }) {
                   : 'Adding…'
                 : topUpTooBig
                   ? `Not enough ${asset.symbol}`
-                  : 'Add to lock'}
+                  : 'Add money'}
             </button>
           </div>
-          <p className="mt-2 text-[11px] text-muted-foreground">Top-ups keep the original unlock date of {formatShortDate(lock.unlockTime)}.</p>
+          <p className="mt-2 text-sm text-muted-foreground">The unlock date stays the same.</p>
         </div>
       )}
 
       {panel === 'forward' && status === 'ready' && (
-        <div className="mt-3 rounded-2xl bg-secondary p-3 sm:p-4">
-          <label htmlFor={`forward-${lock.id}`} className="text-xs font-semibold">
+        <div className="mt-5">
+          <label htmlFor={`forward-${lock.id}`} className="text-sm font-semibold">
             Destination address
           </label>
           <div className="mt-2 flex flex-col gap-2 sm:flex-row">
@@ -320,7 +322,7 @@ function LockCard({ lock, now }: { lock: LockData; now: number }) {
               value={forwardTo}
               onChange={(e) => setForwardTo(e.target.value.trim())}
               className={cn(
-                'h-12 w-full min-w-0 rounded-xl sm:flex-1 border bg-card px-3 font-mono text-sm outline-none',
+                'h-12 w-full min-w-0 rounded-lg sm:flex-1 border bg-card px-3 font-mono text-base outline-none sm:text-sm',
                 forwardTo && !forwardValid ? 'border-destructive' : 'border-input'
               )}
             />
@@ -333,14 +335,16 @@ function LockCard({ lock, now }: { lock: LockData; now: number }) {
                   setPanel(null);
                 })
               }
-              className="inline-flex h-12 items-center justify-center gap-2 rounded-xl bg-primary px-5 text-sm font-semibold text-primary-foreground disabled:opacity-40"
+              className="inline-flex h-12 items-center justify-center gap-2 rounded-lg bg-brand px-5 text-sm font-semibold text-primary-foreground disabled:opacity-40"
             >
               {isPendingKey('forward') ? <Loader2 className="h-4 w-4 animate-spin" /> : <Send className="h-4 w-4" />}
               {isPendingKey('forward') ? 'Sending…' : 'Send'}
             </button>
           </div>
-          <p className="mt-2 text-[11px] text-muted-foreground">
-            {forwardTo && !forwardValid
+          <p className="mt-2 text-sm text-muted-foreground">
+            {forwardUnsafe
+              ? 'That’s a contract, not a wallet. Funds sent there would be lost.'
+              : forwardTo && !forwardValid
               ? 'That doesn’t look like a valid address.'
               : `Sends the full ${amountText} ${asset.symbol}. Double-check the address — this can’t be undone.`}
           </p>
@@ -348,26 +352,13 @@ function LockCard({ lock, now }: { lock: LockData; now: number }) {
       )}
 
       {error && (
-        <div role="alert" className="mt-3 flex items-start gap-2.5 rounded-2xl bg-destructive-soft p-3.5 text-sm text-destructive">
+        <div role="alert" className="mt-3 flex items-start gap-2.5 rounded-lg bg-destructive-soft p-3.5 text-sm text-destructive">
           <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" />
           <p>{error}</p>
         </div>
       )}
-    </article>
-  );
-}
-
-function StatusPill({ status }: { status: Status }) {
-  const styles = {
-    locked: { label: 'Locked', icon: Lock, className: 'bg-secondary text-foreground' },
-    ready: { label: 'Ready', icon: Unlock, className: 'bg-success-soft text-success' },
-    closed: { label: 'Closed', icon: CheckCircle2, className: 'bg-secondary text-muted-foreground' },
-  }[status];
-
-  return (
-    <span className={cn('inline-flex shrink-0 items-center gap-1 rounded-full px-2.5 py-1 text-xs font-semibold', styles.className)}>
-      <styles.icon className="h-3.5 w-3.5" />
-      {styles.label}
-    </span>
+        </div>
+      )}
+    </li>
   );
 }

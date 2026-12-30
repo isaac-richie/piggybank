@@ -12,7 +12,7 @@ export function StatusBanner() {
 
   if (wrongNetwork) {
     return (
-      <div className="flex flex-col gap-3 rounded-2xl border border-warning/30 bg-warning-soft p-4 sm:flex-row sm:items-center sm:justify-between">
+      <div className="flex flex-col gap-3 rounded-lg border border-warning/30 bg-warning-soft p-4 sm:flex-row sm:items-center sm:justify-between">
         <div className="flex items-start gap-3">
           <AlertTriangle className="mt-0.5 h-5 w-5 shrink-0 text-warning" />
           <div>
@@ -24,7 +24,7 @@ export function StatusBanner() {
           type="button"
           onClick={() => switchChain({ chainId: NETWORK_CONFIG.chainId })}
           disabled={isPending}
-          className="h-10 shrink-0 rounded-xl bg-primary px-4 text-sm font-semibold text-primary-foreground disabled:opacity-60"
+          className="h-11 shrink-0 rounded-lg bg-primary px-4 text-sm font-semibold text-primary-foreground disabled:opacity-60"
         >
           {isPending ? 'Switching…' : `Switch to ${NETWORK_CONFIG.name}`}
         </button>
@@ -34,11 +34,11 @@ export function StatusBanner() {
 
   if (isPaused) {
     return (
-      <div className="flex items-start gap-3 rounded-2xl border border-border bg-card p-4">
+      <div className="flex items-start gap-3 rounded-lg border border-border bg-card p-4">
         <PauseCircle className="mt-0.5 h-5 w-5 shrink-0 text-muted-foreground" />
         <div>
-          <p className="font-semibold">The vault is temporarily paused</p>
-          <p className="text-sm text-muted-foreground">New locks, top-ups and withdrawals are on hold. Your balances are safe and shown below.</p>
+          <p className="font-semibold">New deposits are paused</p>
+          <p className="text-sm text-muted-foreground">You can still withdraw anything that has unlocked.</p>
         </div>
       </div>
     );

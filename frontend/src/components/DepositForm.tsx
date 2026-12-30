@@ -1,219 +1,251 @@
 'use client';
 
 import { useState } from 'react';
-import { AlertCircle, Loader2, Lock } from 'lucide-react';
-import { useIsWrongNetwork, useVaultActions, useVaultStatus, useWalletBalances, explorerTxUrl } from '@/hooks/useContract';
+import { AlertCircle, Check, Loader2 } from 'lucide-react';
+import { useIsWrongNetwork, useLockLimits, useUsdPrices, useVaultActions, useVaultStatus, useWalletBalances, explorerTxUrl } from '@/hooks/useContract';
 import { ASSETS, ASSET_LIST, type AssetSymbol } from '@/lib/assets';
-import { LOCK_DURATIONS, type LockDuration } from '@/lib/contracts';
-import { cn, formatAmount, formatShortDate, sanitizeAmountInput, tryParseAmount } from '@/lib/utils';
+import { LOCK_DURATIONS, NETWORK_CONFIG } from '@/lib/contracts';
+import { describeLock, resolveDuration, type DurationChoice } from '@/lib/lock-duration';
+import { cn, formatAmount, formatShortDate, formatUsd, sanitizeAmountInput, toUsd, tryParseAmount } from '@/lib/utils';
 import { getTxErrorMessage } from '@/lib/tx-errors';
-import { toast } from '@/hooks/use-toast';
+import { useNow } from '@/hooks/useNow';
 import { AssetIcon } from '@/components/AssetIcon';
+import { DurationPicker } from '@/components/DurationPicker';
+import { Sheet } from '@/components/Sheet';
 
-const DURATIONS = Object.keys(LOCK_DURATIONS) as LockDuration[];
+// Anything longer than the longest plan needs an explicit confirmation.
+const LONGEST_PLAN = Math.max(...Object.values(LOCK_DURATIONS));
+
+const primaryButton =
+  'inline-flex h-14 w-full items-center justify-center gap-2 rounded-lg bg-brand text-base font-semibold text-brand-foreground transition-colors duration-200 hover:bg-ink disabled:cursor-not-allowed disabled:bg-secondary disabled:text-muted-foreground';
+
+type Receipt = { hash: string; amount: string; symbol: AssetSymbol; unlockAt: number };
 
 export function DepositForm({ onCreated }: { onCreated?: () => void }) {
   const balances = useWalletBalances();
+  const prices = useUsdPrices();
   const { deposit, pending, isBusy } = useVaultActions();
   const { isPaused } = useVaultStatus();
   const wrongNetwork = useIsWrongNetwork();
+  const limits = useLockLimits();
+  const now = useNow();
 
   const [symbol, setSymbol] = useState<AssetSymbol>('USDC');
   const [amount, setAmount] = useState('');
-  const [duration, setDuration] = useState<LockDuration>('3 months');
+  const [choice, setChoice] = useState<DurationChoice>({ kind: 'plan', plan: '3 months' });
+  const [reviewing, setReviewing] = useState(false);
+  const [acceptedLong, setAcceptedLong] = useState(false);
+  const [receipt, setReceipt] = useState<Receipt | null>(null);
   const [error, setError] = useState<string | null>(null);
 
   const asset = ASSETS[symbol];
   const balance = balances[symbol];
   const parsed = tryParseAmount(amount, asset.decimals);
   const insufficient = parsed !== null && balance !== undefined && parsed > balance;
-  const unlockAt = Date.now() / 1000 + LOCK_DURATIONS[duration];
+  const { seconds, error: durationError } = resolveDuration(choice, limits);
+  const unlockAt = seconds === null ? null : now + seconds;
+  const isLong = seconds !== null && seconds > LONGEST_PLAN;
+  const usd = parsed && prices ? formatUsd(toUsd(parsed, asset.decimals, prices[symbol])) : null;
 
-  const selectAsset = (next: AssetSymbol) => {
-    setSymbol(next);
-    setAmount('');
+  const blocker = (() => {
+    if (wrongNetwork) return `Switch to ${NETWORK_CONFIG.name} first`;
+    if (isPaused) return 'Vault paused';
+    if (!amount) return 'Enter an amount';
+    if (!parsed) return 'Enter a valid amount';
+    if (insufficient) return `Not enough ${symbol}`;
+    if (seconds === null) return 'Choose how long to lock';
+    return null;
+  })();
+
+  const openReview = (e: React.FormEvent) => {
+    e.preventDefault();
+    if (blocker) return;
     setError(null);
+    setAcceptedLong(false);
+    setReviewing(true);
   };
 
-  const handleSubmit = async (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!parsed) return;
+  const confirm = async () => {
+    if (!parsed || seconds === null) return;
     setError(null);
     try {
-      const hash = await deposit(symbol, parsed, BigInt(LOCK_DURATIONS[duration]));
-      toast({
-        title: 'Lock created',
-        description: (
-          <span>
-            {amount} {symbol} locked until {formatShortDate(unlockAt)}.{' '}
-            <a className="font-semibold underline" href={explorerTxUrl(hash)} target="_blank" rel="noopener noreferrer">
-              View transaction
-            </a>
-          </span>
-        ),
-      });
-      setAmount('');
-      onCreated?.();
+      const hash = await deposit(symbol, parsed, BigInt(seconds));
+      setReceipt({ hash, amount, symbol, unlockAt: Date.now() / 1000 + seconds });
     } catch (err) {
       console.error('Deposit failed:', err);
       setError(getTxErrorMessage(err, 'Could not create the lock. Please try again.'));
     }
   };
 
-  const submitLabel = (() => {
-    if (pending?.key === 'deposit') {
-      return pending.step === 'approve' ? `Approving ${symbol}…` : 'Locking…';
+  const closeSheet = () => {
+    setReviewing(false);
+    if (receipt) {
+      setReceipt(null);
+      setAmount('');
+      onCreated?.();
     }
-    if (wrongNetwork) return 'Switch network to continue';
-    if (isPaused) return 'Vault paused';
-    if (!amount) return 'Enter an amount';
-    if (!parsed) return 'Enter a valid amount';
-    if (insufficient) return `Not enough ${symbol}`;
-    return `Lock ${amount} ${symbol}`;
-  })();
-
-  const disabled = isBusy || wrongNetwork || isPaused || !parsed || insufficient;
+  };
 
   return (
-    <form onSubmit={handleSubmit} className="rounded-3xl border border-border bg-card p-5 shadow-card sm:p-6">
-      <h2 className="font-display text-xl font-bold">New lock</h2>
+    <form onSubmit={openReview}>
+      <h2 className="font-display text-2xl font-bold tracking-tight">New lock</h2>
 
-      {/* Asset */}
       <fieldset className="mt-5">
-        <legend className="mb-2 text-sm font-semibold">Asset</legend>
-        <div className="grid grid-cols-3 gap-2">
+        <legend className="sr-only">Asset</legend>
+        <div className="grid grid-cols-3">
           {ASSET_LIST.map((a) => {
             const active = a.symbol === symbol;
-            const bal = balances[a.symbol];
             return (
               <button
                 key={a.symbol}
                 type="button"
-                onClick={() => selectAsset(a.symbol)}
+                onClick={() => {
+                  setSymbol(a.symbol);
+                  setAmount('');
+                }}
                 aria-pressed={active}
                 className={cn(
-                  'flex flex-col items-center gap-1.5 rounded-2xl border p-3 text-center transition sm:flex-row sm:text-left',
-                  active ? 'border-foreground bg-foreground/[0.03] ring-1 ring-foreground' : 'border-border hover:border-foreground/40'
+                  'flex h-12 items-center justify-center gap-2 border-b-2 text-sm font-semibold transition-colors duration-200',
+                  active ? 'border-brand text-foreground' : 'border-border text-muted-foreground hover:text-foreground'
                 )}
               >
-                <AssetIcon asset={a} className="h-8 w-8 text-sm" />
-                <span className="min-w-0">
-                  <span className="block text-sm font-semibold">{a.symbol}</span>
-                  <span className="block truncate text-[11px] text-muted-foreground tabular">
-                    {bal === undefined ? '—' : formatAmount(bal, a.decimals, Math.min(a.displayDecimals, 4))}
-                  </span>
-                </span>
+                <AssetIcon asset={a} className="h-6 w-6 text-xs" />
+                {a.symbol}
               </button>
             );
           })}
         </div>
       </fieldset>
 
-      {/* Amount */}
-      <div className="mt-5">
-        <div className="mb-2 flex items-center justify-between">
-          <label htmlFor="amount" className="text-sm font-semibold">
-            Amount
-          </label>
-          {balance !== undefined && (
-            <span className="text-xs text-muted-foreground">
-              Balance{' '}
-              <span className="font-medium text-foreground tabular">
-                {formatAmount(balance, asset.decimals, asset.displayDecimals)} {symbol}
-              </span>
-            </span>
-          )}
-        </div>
+      <div className="mt-6">
+        <label htmlFor="amount" className="text-sm font-semibold">
+          Amount
+        </label>
         <div
           className={cn(
-            'flex items-center gap-2 rounded-2xl border bg-background px-4 transition focus-within:ring-2 focus-within:ring-ring/20',
-            insufficient ? 'border-destructive' : 'border-input focus-within:border-foreground'
+            'mt-1 flex items-baseline gap-2 border-b-2 transition-colors duration-200',
+            insufficient ? 'border-destructive' : 'border-input focus-within:border-brand'
           )}
         >
           <input
             id="amount"
             inputMode="decimal"
             autoComplete="off"
-            placeholder="0.00"
+            placeholder="0"
             value={amount}
             onChange={(e) => setAmount(sanitizeAmountInput(e.target.value, asset.decimals))}
-            className="h-16 w-0 min-w-0 flex-1 bg-transparent font-display text-3xl font-semibold tabular outline-none placeholder:text-muted-foreground/50"
+            className="h-16 w-0 min-w-0 flex-1 bg-transparent font-display text-5xl font-bold tracking-tight tabular outline-none placeholder:text-muted-foreground/40"
           />
+          <span className="text-lg font-semibold text-muted-foreground">{symbol}</span>
+        </div>
+        <div className="flex min-h-11 items-center justify-between gap-3 text-sm text-muted-foreground">
+          <span className="tabular">
+            {balance === undefined ? '' : `${formatAmount(balance, asset.decimals, asset.displayDecimals)} ${symbol} in wallet`}
+            {usd && symbol !== 'USDC' && ` · ${usd}`}
+          </span>
           {/* ETH max is left out on purpose: the wallet needs some ETH for gas. */}
           {symbol !== 'ETH' && balance !== undefined && balance > 0n && (
             <button
               type="button"
               onClick={() => setAmount(formatAmount(balance, asset.decimals, asset.decimals).replace(/,/g, ''))}
-              className="rounded-lg bg-secondary px-2.5 py-1 text-xs font-semibold hover:bg-accent"
+              className="-mr-2 h-11 shrink-0 rounded-lg px-2 font-semibold text-brand transition-colors duration-200 hover:bg-secondary"
             >
-              Max
+              Use all
             </button>
           )}
-          <span className="text-sm font-semibold text-muted-foreground">{symbol}</span>
         </div>
       </div>
 
-      {/* Duration */}
-      <fieldset className="mt-5">
-        <legend className="mb-2 text-sm font-semibold">Lock for</legend>
-        <div className="grid grid-cols-2 gap-2 sm:grid-cols-4 lg:grid-cols-2 xl:grid-cols-4">
-          {DURATIONS.map((d) => {
-            const active = d === duration;
-            return (
-              <button
-                key={d}
-                type="button"
-                onClick={() => setDuration(d)}
-                aria-pressed={active}
-                className={cn(
-                  'rounded-2xl border px-3 py-3 text-left transition',
-                  active ? 'border-ink bg-ink text-white' : 'border-border hover:border-foreground/40'
-                )}
-              >
-                <span className="block font-display text-lg font-bold leading-tight">{d.replace('months', 'mo')}</span>
-                <span className={cn('block text-[11px]', active ? 'text-white/60' : 'text-muted-foreground')}>
-                  until {formatShortDate(Date.now() / 1000 + LOCK_DURATIONS[d])}
-                </span>
-              </button>
-            );
-          })}
-        </div>
-      </fieldset>
+      <DurationPicker value={choice} onChange={setChoice} limits={limits} error={durationError} />
 
-      {/* Summary */}
-      <div className="mt-5 flex items-start gap-3 rounded-2xl bg-brand-soft p-4 text-sm">
-        <Lock className="mt-0.5 h-4 w-4 shrink-0" />
-        <p>
-          {parsed ? (
-            <>
-              <span className="font-semibold">
-                {amount} {symbol}
-              </span>{' '}
-              will be locked until <span className="font-semibold">{formatShortDate(unlockAt)}</span>.
-            </>
-          ) : (
-            <>Funds stay locked until <span className="font-semibold">{formatShortDate(unlockAt)}</span>.</>
-          )}{' '}
-          You can add more before then, but can’t withdraw early.
-          {symbol !== 'ETH' && ' First-time locks ask you to approve the token, then confirm.'}
+      {unlockAt !== null && (
+        <p className="mt-6 flex items-baseline justify-between gap-3 border-t border-border pt-4">
+          <span className="text-sm text-muted-foreground">Unlocks on</span>
+          <span className="font-display text-xl font-bold">{formatShortDate(unlockAt)}</span>
         </p>
-      </div>
-
-      {error && (
-        <div role="alert" className="mt-4 flex items-start gap-2.5 rounded-2xl bg-destructive-soft p-3.5 text-sm text-destructive">
-          <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" />
-          <p>{error}</p>
-        </div>
       )}
 
-      <button
-        type="submit"
-        disabled={disabled}
-        className="mt-5 inline-flex h-14 w-full items-center justify-center gap-2 rounded-2xl bg-primary text-base font-semibold text-primary-foreground transition hover:bg-primary/90 disabled:cursor-not-allowed disabled:bg-primary/30"
-      >
-        {pending?.key === 'deposit' && <Loader2 className="h-5 w-5 animate-spin" />}
-        {submitLabel}
+      <button type="submit" disabled={!!blocker || isBusy} className={cn(primaryButton, 'mt-5')}>
+        {blocker ?? 'Review lock'}
       </button>
+
+      <Sheet
+        open={reviewing}
+        onOpenChange={(open) => !open && closeSheet()}
+        locked={isBusy}
+        title={receipt ? 'Your savings are locked' : 'Review your lock'}
+      >
+        {receipt ? (
+          <div className="pt-5">
+            <span className="flex h-12 w-12 items-center justify-center rounded-full bg-brand text-brand-foreground">
+              <Check className="h-6 w-6" strokeWidth={2.5} />
+            </span>
+            <p className="mt-4 text-lg">
+              {receipt.amount} {receipt.symbol} will be ready to withdraw on {formatShortDate(receipt.unlockAt)}.
+            </p>
+            <a
+              href={explorerTxUrl(receipt.hash)}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="mt-1 inline-flex h-11 items-center text-sm font-semibold text-brand underline underline-offset-4"
+            >
+              View transaction
+            </a>
+            <button type="button" onClick={closeSheet} className={cn(primaryButton, 'mt-4')}>
+              Done
+            </button>
+          </div>
+        ) : (
+          seconds !== null &&
+          unlockAt !== null && (
+            <div className="pt-4">
+              <p className="font-display text-4xl font-bold tracking-tight tabular">
+                {amount} <span className="text-2xl text-muted-foreground">{symbol}</span>
+              </p>
+              {usd && symbol !== 'USDC' && <p className="mt-1 text-sm text-muted-foreground">About {usd}</p>}
+
+              <dl className="mt-5 divide-y divide-border border-y border-border text-sm">
+                {[
+                  ['Locked for', describeLock(seconds)],
+                  ['Unlocks on', formatShortDate(unlockAt)],
+                  ['Withdraw early', 'No'],
+                  ['Interest', 'None'],
+                ].map(([label, value]) => (
+                  <div key={label} className="flex justify-between gap-4 py-3">
+                    <dt className="text-muted-foreground">{label}</dt>
+                    <dd className="text-right font-semibold">{value}</dd>
+                  </div>
+                ))}
+              </dl>
+
+              {isLong && (
+                <label className="mt-4 flex cursor-pointer items-start gap-3 text-sm">
+                  <input
+                    type="checkbox"
+                    checked={acceptedLong}
+                    disabled={isBusy}
+                    onChange={(e) => setAcceptedLong(e.target.checked)}
+                    className="h-6 w-6 shrink-0 accent-brand"
+                  />
+                  <span className="pt-0.5">I understand I can’t withdraw this for {describeLock(seconds)}.</span>
+                </label>
+              )}
+
+              {error && (
+                <p role="alert" className="mt-4 flex items-start gap-2 text-sm text-destructive">
+                  <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" />
+                  {error}
+                </p>
+              )}
+
+              <button type="button" onClick={confirm} disabled={isBusy || !!blocker || (isLong && !acceptedLong)} className={cn(primaryButton, 'mt-5')}>
+                {isBusy && <Loader2 className="h-5 w-5 animate-spin" />}
+                {isBusy ? (pending?.step === 'approve' ? `Approve ${symbol} in your wallet` : 'Confirm in your wallet') : `Lock ${amount} ${symbol}`}
+              </button>
+            </div>
+          )
+        )}
+      </Sheet>
     </form>
   );
 }
